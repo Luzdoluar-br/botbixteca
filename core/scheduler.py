@@ -31,11 +31,12 @@ class ReminderScheduler:
         await self.bot.wait_until_ready()
         while not self._stopping:
             try:
-                due = await self.db.due_reminders(datetime.now(timezone.utc))
+                due = await self.db.claim_due_reminders(datetime.now(timezone.utc))
                 for item in due:
                     try:
                         await send_reminder(self.bot, item)
                         await self.db.mark_reminder_sent(item["id"])
+                        log.info("Lembrete %s enviado para guild=%s.", item["id"], item["guild_id"])
                     except Exception as exc:
                         log.warning("Falha ao enviar lembrete %s: %s", item["id"], exc)
                         await self.db.mark_reminder_failed(item["id"], str(exc))
