@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -10,6 +12,7 @@ class BumpCommands(commands.Cog):
         self.bot = bot
 
     bump = app_commands.Group(name="bumpinfo", description="Status e histórico de bumps")
+    assets_dir = Path(__file__).resolve().parent.parent / "assets"
 
     @bump.command(name="status", description="Mostra o próximo lembrete")
     async def status(self, interaction: discord.Interaction):
@@ -96,7 +99,13 @@ class BumpCommands(commands.Cog):
 
         embed.add_field(name="🏆 Quem mais deu bump", value=ranking, inline=False)
         embed.set_footer(text="BumpReminder • Atualizado em tempo real")
-        await interaction.response.send_message(embed=embed)
+        banner = self.assets_dir / "8b9c254f-baa9-4ea0-9225-70499db91269.png"
+        if banner.is_file():
+            file = discord.File(banner, filename="bump_panel.png")
+            embed.set_image(url="attachment://bump_panel.png")
+            await interaction.response.send_message(embed=embed, file=file)
+        else:
+            await interaction.response.send_message(embed=embed)
 
     @app_commands.command(name="bumpon", description="Ativa o acompanhamento e informa quando será o próximo lembrete")
     async def bumpon(self, interaction: discord.Interaction):
