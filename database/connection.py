@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone, timedelta
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -187,6 +188,28 @@ class Database:
         except Exception:
             await self.conn.rollback()
             raise
+
+    async def recover_bump(
+        self,
+        guild_id: int,
+        channel_id: int,
+        user_id: int,
+        confirmed_at: datetime,
+        interval_minutes: int,
+    ) -> tuple[bool, int | None]:
+        """Registra uma confirmação recuperada de forma idempotente."""
+        recovery_key = f"{guild_id}:{user_id}:{utc_iso(confirmed_at)}"
+        digest = hashlib.sha256(recovery_key.encode("utf-8")).hexdigest()
+        synthetic_message_id = -int(digest[:15], 16)
+        return await self.register_bump(
+            guild_id=guild_id,
+            message_id=synthetic_message_id,
+            channel_id=channel_id,
+            user_id=user_id,
+            confirmed_at=confirmed_at,
+            interval_minutes=interval_minutes,
+            source="manual_recovery",
+        )
 
     async def claim_due_reminders(self, now: datetime) -> list[dict[str, Any]]:
         """Marca lembretes como sending antes de chamar o Discord, evitando
