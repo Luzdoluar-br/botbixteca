@@ -9,7 +9,7 @@ class BumpCommands(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    bump = app_commands.Group(name="bump", description="Informações e histórico de bumps")
+    bump = app_commands.Group(name="bumpinfo", description="Status e histórico de bumps")
 
     @bump.command(name="status", description="Mostra o próximo lembrete")
     async def status(self, interaction: discord.Interaction):
@@ -27,6 +27,76 @@ class BumpCommands(commands.Cog):
         else:
             text = "Ainda não há bump confirmado registrado."
         await interaction.response.send_message(text, ephemeral=True)
+
+
+    @app_commands.command(name="bump", description="Mostra o painel de bumps do servidor")
+    async def bump_panel(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message(
+                "Use este comando dentro de um servidor.", ephemeral=True
+            )
+            return
+
+        guild_id = interaction.guild_id
+        await self.bot.db.ensure_guild(guild_id)
+        cfg = await self.bot.db.get_guild_config(guild_id)
+        total = await self.bot.db.bump_count(guild_id)
+        leaderboard = await self.bot.db.bump_leaderboard(guild_id, 5)
+
+        embed = discord.Embed(
+            title=f"🚀 Bump do {interaction.guild.name}",
+            description=(
+                "✅ **Já deu bump agora?** Ajude a comunidade a crescer usando "
+                "o comando `/bump` do DISBOARD!\n"
+                "🎁 Cada bump confirmado ajuda o servidor a ganhar destaque."
+            ),
+            color=discord.Color.from_rgb(112, 190, 235),
+        )
+
+        last_at = cfg.get("last_bump_at") if cfg else None
+        next_at = cfg.get("next_bump_at") if cfg else None
+        if last_at:
+            from datetime import datetime, timezone
+            last_dt = datetime.fromisoformat(last_at)
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+            embed.add_field(
+                name="⏱️ Último bump",
+                value=f"<t:{int(last_dt.timestamp())}:R>",
+                inline=True,
+            )
+        else:
+            embed.add_field(name="⏱️ Último bump", value="Ainda não registrado", inline=True)
+
+        if next_at:
+            from datetime import datetime, timezone
+            next_dt = datetime.fromisoformat(next_at)
+            if next_dt.tzinfo is None:
+                next_dt = next_dt.replace(tzinfo=timezone.utc)
+            embed.add_field(
+                name="🔔 Próximo lembrete",
+                value=f"<t:{int(next_dt.timestamp())}:R>",
+                inline=True,
+            )
+        else:
+            embed.add_field(name="🔔 Próximo lembrete", value="Aguardando o primeiro bump", inline=True)
+
+        embed.add_field(name="📊 Total de bumps", value=f"**{total}**", inline=True)
+
+        if leaderboard:
+            lines = []
+            medals = ["🥇", "🥈", "🥉", "4.", "5."]
+            for index, row in enumerate(leaderboard):
+                member = interaction.guild.get_member(row["user_id"])
+                display = member.mention if member else f"<@{row['user_id']}>"
+                lines.append(f"{medals[index]} {display} — **{row['total']}**")
+            ranking = "\\n".join(lines)
+        else:
+            ranking = "Ainda não há bumps contabilizados."
+
+        embed.add_field(name="🏆 Quem mais deu bump", value=ranking, inline=False)
+        embed.set_footer(text="BumpReminder • Atualizado em tempo real")
+        await interaction.response.send_message(embed=embed)
 
     @app_commands.command(name="bumpon", description="Ativa o acompanhamento e informa quando será o próximo lembrete")
     async def bumpon(self, interaction: discord.Interaction):
