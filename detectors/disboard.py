@@ -7,9 +7,9 @@ from detectors.base import BaseDetector, BumpDetection
 # Texto positivo deliberadamente conservador. Atualize apenas após validar exemplos
 # reais do DISBOARD; frases de cooldown/erro nunca devem ser aceitas.
 SUCCESS_PATTERNS = (
-    re.compile(r"\\bbump\\s+(?:done|successful|successfully)\\b", re.I),
-    re.compile(r"\\bsuccessfully\\s+bumped\\b", re.I),
-    re.compile(r"\\bserver\\s+has\\s+been\\s+bumped\\b", re.I),
+    re.compile(r"\bbump\s+(?:done|successful|successfully)\b", re.I),
+    re.compile(r"\bsuccessfully\s+bumped\b", re.I),
+    re.compile(r"\bserver\s+has\s+been\s+bumped\b", re.I),
 )
 
 
@@ -24,7 +24,7 @@ class DisboardDetector(BaseDetector):
         for embed in message.embeds:
             parts.extend([embed.title or "", embed.description or ""])
             parts.extend(f"{field.name} {field.value}" for field in embed.fields)
-        text = "\\n".join(parts)
+        text = "\n".join(parts)
         if not any(pattern.search(text) for pattern in SUCCESS_PATTERNS):
             return None
         user_id = None
