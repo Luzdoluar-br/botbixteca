@@ -57,8 +57,6 @@ class BumpCommands(commands.Cog):
         )
 
         from datetime import datetime, timezone
-        from zoneinfo import ZoneInfo
-
         last_rows = await self.bot.db.recent_bumps(guild_id, 1)
         last_bump = last_rows[0] if last_rows else None
         next_at = cfg.get("next_bump_at") if cfg else None
@@ -72,8 +70,7 @@ class BumpCommands(commands.Cog):
                 who = f"Por <@{last_bump['user_id']}>"
             else:
                 who = "Autor não identificado"
-            local_time = last_dt.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%H:%M")
-            last_value = f"{who} • **Hoje às {local_time}**\\n<t:{last_ts}:R>"
+            last_value = f"{who}\\n<t:{last_ts}:f> (<t:{last_ts}:R>)"
             embed.add_field(
                 name="⏱️ Último bump",
                 value=last_value,
