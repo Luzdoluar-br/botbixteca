@@ -270,6 +270,28 @@ class Database:
         )
         return [dict(row) for row in await cursor.fetchall()]
 
+    async def bump_leaderboard(self, guild_id: int, limit: int = 5) -> list[dict[str, Any]]:
+        assert self.conn
+        cursor = await self.conn.execute(
+            """SELECT user_id, COUNT(*) AS total, MAX(confirmed_at) AS last_bump
+            FROM bumps
+            WHERE guild_id=? AND user_id IS NOT NULL
+            GROUP BY user_id
+            ORDER BY total DESC, last_bump DESC
+            LIMIT ?""",
+            (guild_id, limit),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
+
+    async def bump_count(self, guild_id: int) -> int:
+        assert self.conn
+        cursor = await self.conn.execute(
+            "SELECT COUNT(*) AS total FROM bumps WHERE guild_id=?",
+            (guild_id,),
+        )
+        row = await cursor.fetchone()
+        return int(row["total"] if row else 0)
+
     async def close(self) -> None:
         if self.conn:
             await self.conn.close()
