@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+
 from config import settings
 
 
@@ -10,7 +11,14 @@ class BumpService:
         self, guild_id: int, message_id: int, channel_id: int,
         user_id: int | None, confirmed_at: datetime
     ) -> bool:
-        await self.db.ensure_guild(guild_id, settings.default_interval_minutes)
+        if guild_id != settings.target_guild_id or channel_id != settings.bump_channel_id:
+            return False
+        await self.db.ensure_guild(
+            guild_id,
+            settings.default_interval_minutes,
+            channel_id=settings.reminder_channel_id,
+            role_id=settings.reminder_role_id,
+        )
         config = await self.db.get_guild_config(guild_id)
         if not config or not config["enabled"]:
             return False
