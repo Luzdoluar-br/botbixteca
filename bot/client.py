@@ -108,15 +108,15 @@ class BumpReminderBot(commands.Bot):
         if channel is None:
             log.error("Canal de agradecimento/lembrete %s não encontrado.", channel_id)
             return
-        image_path = ASSETS_DIR / "bump_confirmed.jpg"
+        image_path = ASSETS_DIR / "27351bc7-75fe-40f1-997c-0774ec55b402.png"
         embed = discord.Embed(
             description="🎉 Bump confirmado! Obrigado por ajudar a comunidade a crescer!",
             color=discord.Color.from_rgb(112, 190, 235),
         )
         files = []
         if image_path.is_file():
-            files.append(discord.File(image_path, filename="bump_confirmed.jpg"))
-            embed.set_image(url="attachment://bump_confirmed.jpg")
+            files.append(discord.File(image_path, filename="27351bc7-75fe-40f1-997c-0774ec55b402.png"))
+            embed.set_image(url="attachment://27351bc7-75fe-40f1-997c-0774ec55b402.png")
         try:
             await channel.send(
                 embed=embed,
