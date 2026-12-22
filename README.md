@@ -112,3 +112,12 @@ O detector utiliza padrões positivos conservadores, incluindo a resposta conhec
 ## Licença
 
 MIT — consulte `LICENSE`.
+
+
+## Identidade visual dos embeds
+
+Os lembretes e as confirmações automáticas utilizam banners próprios da Gawr Gura:
+- `assets/bump_reminder.jpg`: banner enviado junto ao lembrete agendado.
+- `assets/bump_confirmed.jpg`: banner enviado junto ao agradecimento após a confirmação do DISBOARD.
+
+Os arquivos são anexados diretamente à mensagem do Discord e exibidos no embed. Mantenha a pasta `assets/` no deploy; sem os arquivos, o bot continua enviando as mensagens em texto/embeds sem imagem.
