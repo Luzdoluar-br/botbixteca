@@ -10,6 +10,7 @@ SUCCESS_PATTERNS = (
     re.compile(r"\bbump\s+(?:done|successful|successfully)\b", re.I),
     re.compile(r"\bsuccessfully\s+bumped\b", re.I),
     re.compile(r"\bserver\s+has\s+been\s+bumped\b", re.I),
+    re.compile(r"\bbump\s+(?:feito|realizado|conclu[ií]do)\b", re.I),
 )
 
 
