@@ -62,9 +62,10 @@ O bot não executa o comando de bump e não tenta contornar o cooldown do DISBOA
 - `/config ativar`: ativa ou pausa os lembretes.
 - `/config agradecimento`: ativa ou desativa a mensagem de agradecimento após confirmação.
 - `/config status`: mostra a configuração.
-- `/bump status`: mostra o próximo lembrete.
+- `/bump`: publica o painel visual com último bump, próximo lembrete, total e ranking.
+- `/bumpinfo status`: mostra o próximo lembrete.
+- `/bumpinfo historico`: mostra os últimos eventos.
 - `/bumpon`: publica no canal uma mensagem dizendo que o bot está acompanhando e informa o tempo restante até o próximo lembrete.
-- `/bump historico`: mostra os últimos eventos.
 - `/ajuda`: mostra ajuda.
 
 Os comandos de configuração exigem a permissão Gerenciar servidor ou Administrador. Eles são sincronizados diretamente no servidor configurado.
