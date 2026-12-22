@@ -26,12 +26,12 @@ async def send_reminder(bot, item: dict) -> None:
     if role:
         content = f"{role.mention} {content}"
 
-    image_path = ASSETS_DIR / "bump_reminder.jpg"
+    image_path = ASSETS_DIR / "8b9c254f-baa9-4ea0-9225-70499db91269.png"
     embed = discord.Embed(color=discord.Color.from_rgb(112, 190, 235))
     files = []
     if image_path.is_file():
-        files.append(discord.File(image_path, filename="bump_reminder.jpg"))
-        embed.set_image(url="attachment://bump_reminder.jpg")
+        files.append(discord.File(image_path, filename="8b9c254f-baa9-4ea0-9225-70499db91269.png"))
+        embed.set_image(url="attachment://8b9c254f-baa9-4ea0-9225-70499db91269.png")
 
     await channel.send(
         content,
