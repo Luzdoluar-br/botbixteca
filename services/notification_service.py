@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import discord
+
+
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
 async def send_reminder(bot, item: dict) -> None:
@@ -20,8 +25,18 @@ async def send_reminder(bot, item: dict) -> None:
     content = item["reminder_message"]
     if role:
         content = f"{role.mention} {content}"
+
+    image_path = ASSETS_DIR / "bump_reminder.jpg"
+    embed = discord.Embed(color=discord.Color.from_rgb(112, 190, 235))
+    files = []
+    if image_path.is_file():
+        files.append(discord.File(image_path, filename="bump_reminder.jpg"))
+        embed.set_image(url="attachment://bump_reminder.jpg")
+
     await channel.send(
         content,
+        embed=embed if files else None,
+        files=files,
         allowed_mentions=discord.AllowedMentions(
             roles=[role] if role else [], users=False, everyone=False
         ),
