@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import discord
 from discord.ext import commands
@@ -12,6 +13,7 @@ from detectors.disboard import DisboardDetector
 from services.bump_service import BumpService
 
 log = logging.getLogger(__name__)
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
 class BumpReminderBot(commands.Bot):
@@ -45,7 +47,6 @@ class BumpReminderBot(commands.Bot):
         await self.load_extension("commands.bump")
         await self.load_extension("commands.help")
 
-        # Comandos ficam disponíveis imediatamente no servidor configurado.
         target = discord.Object(id=settings.target_guild_id)
         self.tree.copy_global_to(guild=target)
         await self.tree.sync(guild=target)
@@ -72,14 +73,12 @@ class BumpReminderBot(commands.Bot):
             )
 
     async def on_message(self, message: discord.Message) -> None:
-        # Este bot atende somente ao servidor e ao canal de bump configurados.
         if message.guild is None:
             return
         if message.guild.id != settings.target_guild_id:
             return
         if message.channel.id != settings.bump_channel_id:
             return
-        # O DISBOARD também é um bot: não descarte sua mensagem antes do detector.
         if message.author.id != settings.disboard_bot_id:
             return
 
@@ -109,9 +108,19 @@ class BumpReminderBot(commands.Bot):
         if channel is None:
             log.error("Canal de agradecimento/lembrete %s não encontrado.", channel_id)
             return
+        image_path = ASSETS_DIR / "bump_confirmed.jpg"
+        embed = discord.Embed(
+            description="🎉 Bump confirmado! Obrigado por ajudar a comunidade a crescer!",
+            color=discord.Color.from_rgb(112, 190, 235),
+        )
+        files = []
+        if image_path.is_file():
+            files.append(discord.File(image_path, filename="bump_confirmed.jpg"))
+            embed.set_image(url="attachment://bump_confirmed.jpg")
         try:
             await channel.send(
-                "🎉 Bump confirmado! Obrigado por ajudar a comunidade a crescer!",
+                embed=embed,
+                files=files,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.Forbidden:
