@@ -1,92 +1,114 @@
 # BumpReminder
 
-Bot independente para Discord que acompanha confirmações de bump do DISBOARD e envia lembretes por servidor.
+Bot Discord para detectar confirmações de bump do DISBOARD e enviar um lembrete automático por servidor.
 
-## Estado do projeto
+## Configuração já preparada
 
-Esta é a primeira implementação funcional em desenvolvimento. O detector usa o ID oficial do bot DISBOARD e padrões conservadores de confirmação. **Antes de produção, valide os padrões com exemplos reais de mensagens de sucesso e falha do DISBOARD.** Não trate este detector como universal até concluir essa validação.
+O projeto está pré-configurado para:
 
-## Recursos
+- Servidor (guild): `1574602193124724876`
+- Canal em que o bot monitora a confirmação do DISBOARD: `1584770135150039181`
+- Canal de envio dos lembretes: `1584770135150039181` (padrão; pode ser alterado por variável)
+- Intervalo inicial: 120 minutos
+- Serviço: DISBOARD
 
-- Configuração independente por servidor (multi-tenant).
-- `/config canal`, `/config intervalo`, `/config cargo`, `/config ativar`, `/config agradecimento`, `/config status`.
-- `/bump status` e `/bump historico`.
-- Detecção de confirmação do DISBOARD.
-- SQLite com WAL, índices, restrições de duplicidade e agendamento persistente.
-- Recuperação de lembretes após reinicialização.
-- Menções de cargo controladas por allowlist.
-- Testes automatizados.
+O bot ignora mensagens de outros servidores e outros canais. Ele só registra mensagens enviadas pelo bot oficial do DISBOARD (`302050872383242240`) no canal de bump configurado.
 
-## Requisitos
+## Deploy no Railway
 
-- Python 3.12+
-- Aplicação/bot criado no Discord Developer Portal.
-- Message Content Intent habilitado no portal e no código.
-- Permissões: View Channels, Read Message History, Send Messages e Embed Links. O bot não precisa de Administrator.
+1. Crie um projeto Railway e selecione **Deploy from GitHub Repo**.
+2. Escolha `Luzdoluar-br/botbixteca` e a branch `main`.
+3. Em **Variables**, adicione:
+   - `DISCORD_TOKEN` = token do bot do Discord.
+   - `DATABASE_PATH` = `/data/bumpreminder.db`.
+   - `REMINDER_ROLE_ID` = ID do cargo a mencionar (opcional; deixe vazio se não quiser menção).
+4. Em **Volumes**, crie um volume montado em `/data`. Isso é necessário para o banco SQLite persistir entre deploys.
+5. Faça o deploy. O comando de inicialização já está configurado como `python main.py`.
 
-## Instalação local
+As variáveis `TARGET_GUILD_ID`, `BUMP_CHANNEL_ID` e `REMINDER_CHANNEL_ID` já têm valores padrão no código e no `.env.example`; não precisam ser adicionadas no Railway, a menos que queira substituir os IDs.
 
-```bash
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# Linux/macOS:
-source .venv/bin/activate
+## Configuração obrigatória no Discord Developer Portal
 
-pip install -r requirements-dev.txt
-copy .env.example .env  # Windows
-# cp .env.example .env  # Linux/macOS
-```
+No aplicativo do bot:
 
-Preencha `DISCORD_TOKEN` no `.env` e execute `python main.py`.
+1. Abra **Bot > Privileged Gateway Intents**.
+2. Ative **Message Content Intent**.
+3. Salve as alterações.
 
-## Configuração no Discord
+Convide o bot para o servidor informado com os escopos `bot` e `applications.commands`. Permissões mínimas nos canais monitorado e de lembretes:
 
-1. Convide o bot com os escopos `bot` e `applications.commands`.
-2. Ative **Message Content Intent** em Developer Portal > Bot > Privileged Gateway Intents.
-3. No servidor, execute `/config canal` e selecione o canal.
-4. Execute `/config intervalo` para definir os minutos.
-5. Opcionalmente, execute `/config cargo`.
-6. Consulte `/config status`.
+- View Channel
+- Read Message History
+- Send Messages
+- Embed Links (somente se forem usados embeds)
 
-## Railway
+Não conceda Administrator.
 
-1. Crie um serviço a partir do repositório.
-2. Adicione um Volume montado em `/data`.
-3. Configure `DISCORD_TOKEN` e `DATABASE_PATH=/data/bumpreminder.db`.
-4. O comando de inicialização é `python main.py`.
+## Como funciona
 
-Sem volume persistente, o banco SQLite pode ser perdido em uma nova implantação.
+1. O bot recebe mensagens do DISBOARD no canal configurado.
+2. Confere o ID do autor e procura uma confirmação positiva conhecida.
+3. Registra o evento no SQLite, ignorando IDs de mensagem duplicados.
+4. Agenda o lembrete para 120 minutos depois (ou o intervalo definido em `DEFAULT_INTERVAL_MINUTES`).
+5. No horário, publica no canal de lembretes e menciona somente o cargo definido em `REMINDER_ROLE_ID`, se houver.
 
-## Detecção DISBOARD
+O bot não executa o comando de bump e não tenta contornar o cooldown do DISBOARD.
 
-O bot reconhece apenas mensagens do ID de aplicação `302050872383242240` e exige uma frase positiva conhecida. O conteúdo exato da resposta pode variar. Mantenha fixtures anonimizadas em `tests/fixtures` quando coletar exemplos reais. Não amplie os padrões com base apenas em suposições.
+## Comandos
 
-O bot **não executa** `/bump` nem tenta contornar o cooldown do DISBOARD. Ele somente detecta confirmações e lembra os membros.
+- `/config canal`: altera o canal que recebe lembretes.
+- `/config intervalo`: altera o intervalo em minutos (15 a 10080).
+- `/config cargo`: configura ou remove o cargo mencionado.
+- `/config ativar`: ativa ou pausa os lembretes.
+- `/config agradecimento`: ativa ou desativa a mensagem de agradecimento após confirmação.
+- `/config status`: mostra a configuração.
+- `/bump status`: mostra o próximo lembrete.
+- `/bump historico`: mostra os últimos eventos.
+- `/ajuda`: mostra ajuda.
 
-## Segurança e isolamento
+Os comandos de configuração exigem a permissão Gerenciar servidor ou Administrador. Eles são sincronizados diretamente no servidor configurado.
 
-- Toda configuração é indexada por `guild_id`.
-- IDs de canal/cargo são escolhidos por opções de slash command no servidor atual.
-- Menções `@everyone` e de usuários são bloqueadas.
-- O cargo é mencionado apenas quando explicitamente configurado.
-- Nunca publique o token ou o arquivo `.env`.
+## Variáveis
 
-## Limitações conhecidas da primeira versão
+| Variável | Obrigatória | Padrão |
+|---|---:|---|
+| `DISCORD_TOKEN` | Sim | — |
+| `DATABASE_PATH` | Não | `/data/bumpreminder.db` |
+| `TARGET_GUILD_ID` | Não | `1574602193124724876` |
+| `BUMP_CHANNEL_ID` | Não | `1584770135150039181` |
+| `REMINDER_CHANNEL_ID` | Não | igual ao canal de bump |
+| `REMINDER_ROLE_ID` | Não | sem menção de cargo |
+| `DEFAULT_INTERVAL_MINUTES` | Não | `120` |
+| `SCHEDULER_POLL_SECONDS` | Não | `15` |
+| `LOG_LEVEL` | Não | `INFO` |
 
-- Não há ainda painel único com botões; a configuração é feita por subcomandos `/config`.
-- O registro automático depende de validar os padrões de confirmação do DISBOARD em mensagens reais.
-- O autor do bump pode não ser identificável em todas as variantes de resposta; o registro do evento continua válido sem atribuição.
-- O intervalo configurado é o tempo até o lembrete, não uma alteração no cooldown do DISBOARD.
-- Backup automático e comandos de teste/manual serão implementados em uma próxima etapa.
+## Testes e validação
 
-## Desenvolvimento
+Instalação local:
 
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
 ```
 
+O detector utiliza padrões positivos conservadores, incluindo a resposta conhecida `Bump done!`. A redação de mensagens e embeds do DISBOARD pode mudar. Antes de confiar em produção, confira os logs após um bump real e confirme que o evento aparece em `/bump historico`. Mensagens de cooldown/erro não devem ser consideradas sucesso.
+
+## Segurança
+
+- Nunca publique o token nem o arquivo `.env`.
+- O `.gitignore` exclui `.env`, bancos SQLite, logs e caches.
+- A configuração e o histórico são separados por `guild_id`.
+- Menções em massa e menções a usuários são bloqueadas.
+- O cargo só é mencionado se estiver configurado explicitamente.
+
+## Limitações
+
+- O canal de monitoramento é definido por `BUMP_CHANNEL_ID`; o comando `/config canal` altera somente o destino dos lembretes.
+- Se `REMINDER_ROLE_ID` não for configurado, o bot envia o lembrete no canal, mas não menciona cargo.
+- O autor do bump pode não ser identificável em todas as variantes da resposta do DISBOARD.
+- Backup automático ainda não está implementado.
+- A entrega é feita por uma única instância do bot com SQLite; não execute duas réplicas simultaneamente usando o mesmo banco.
+
 ## Licença
 
-MIT — veja `LICENSE`.
+MIT — consulte `LICENSE`.
