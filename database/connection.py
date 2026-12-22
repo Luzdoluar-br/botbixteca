@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,27 +75,54 @@ class Database:
         CREATE INDEX IF NOT EXISTS idx_reminders_guild
             ON reminders(guild_id, status);
         """)
+        # Se o processo caiu enquanto enviava, a tarefa volta para a fila.
+        await self.conn.execute(
+            "UPDATE reminders SET status='pending' WHERE status='sending'"
+        )
         await self.conn.commit()
 
-    async def ensure_guild(self, guild_id: int, default_interval: int = 120) -> None:
+    async def ensure_guild(
+        self,
+        guild_id: int,
+        default_interval: int = 120,
+        channel_id: int | None = None,
+        role_id: int | None = None,
+    ) -> None:
         assert self.conn
         now = utc_iso()
         await self.conn.execute(
             """INSERT OR IGNORE INTO guild_config
-            (guild_id, interval_minutes, created_at, updated_at)
-            VALUES (?, ?, ?, ?)""",
-            (guild_id, default_interval, now, now),
+            (guild_id, interval_minutes, channel_id, role_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)""",
+            (guild_id, default_interval, channel_id, role_id, now, now),
         )
+        # Preenche somente campos vazios. Assim, comandos /config continuam
+        # persistindo suas alterações entre reinicializações do Railway.
+        if channel_id is not None:
+            await self.conn.execute(
+                "UPDATE guild_config SET channel_id=?, updated_at=? WHERE guild_id=? AND channel_id IS NULL",
+                (channel_id, now, guild_id),
+            )
+        if role_id is not None:
+            await self.conn.execute(
+                "UPDATE guild_config SET role_id=?, updated_at=? WHERE guild_id=? AND role_id IS NULL",
+                (role_id, now, guild_id),
+            )
         await self.conn.commit()
 
     async def get_guild_config(self, guild_id: int) -> dict[str, Any] | None:
         assert self.conn
-        cursor = await self.conn.execute("SELECT * FROM guild_config WHERE guild_id=?", (guild_id,))
+        cursor = await self.conn.execute(
+            "SELECT * FROM guild_config WHERE guild_id=?", (guild_id,)
+        )
         row = await cursor.fetchone()
         return dict(row) if row else None
 
     async def update_guild_config(self, guild_id: int, **fields: Any) -> None:
-        allowed = {"enabled", "channel_id", "role_id", "interval_minutes", "thank_you_enabled", "reminder_enabled", "reminder_message", "timezone"}
+        allowed = {
+            "enabled", "channel_id", "role_id", "interval_minutes",
+            "thank_you_enabled", "reminder_enabled", "reminder_message", "timezone",
+        }
         if not fields or not set(fields).issubset(allowed):
             raise ValueError("Campos de configuração inválidos.")
         await self.ensure_guild(guild_id)
@@ -103,38 +130,56 @@ class Database:
         assignments = ", ".join(f"{key}=?" for key in fields)
         values = list(fields.values()) + [guild_id]
         assert self.conn
-        await self.conn.execute(f"UPDATE guild_config SET {assignments} WHERE guild_id=?", values)
+        await self.conn.execute(
+            f"UPDATE guild_config SET {assignments} WHERE guild_id=?", values
+        )
         await self.conn.commit()
 
-    async def register_bump(self, guild_id: int, message_id: int, channel_id: int, user_id: int | None, confirmed_at: datetime, interval_minutes: int, source: str = "automatic") -> tuple[bool, int | None]:
+    async def register_bump(
+        self,
+        guild_id: int,
+        message_id: int,
+        channel_id: int,
+        user_id: int | None,
+        confirmed_at: datetime,
+        interval_minutes: int,
+        source: str = "automatic",
+    ) -> tuple[bool, int | None]:
         assert self.conn
         stamp = utc_iso(confirmed_at)
-        from datetime import timedelta
         next_at = utc_iso(confirmed_at + timedelta(minutes=interval_minutes))
         await self.conn.execute("BEGIN IMMEDIATE")
         try:
             cursor = await self.conn.execute(
-                """INSERT OR IGNORE INTO bumps (guild_id,user_id,channel_id,message_id,confirmed_at,source) VALUES (?,?,?,?,?,?)""",
+                """INSERT OR IGNORE INTO bumps
+                (guild_id,user_id,channel_id,message_id,confirmed_at,source)
+                VALUES (?,?,?,?,?,?)""",
                 (guild_id, user_id, channel_id, message_id, stamp, source),
             )
-            inserted = cursor.rowcount == 1
-            if not inserted:
+            if cursor.rowcount != 1:
                 await self.conn.rollback()
                 return False, None
             bump_cursor = await self.conn.execute("SELECT last_insert_rowid()")
             bump_id = (await bump_cursor.fetchone())[0]
             now = utc_iso()
             await self.conn.execute(
-                """INSERT INTO guild_config (guild_id, created_at, updated_at) VALUES (?,?,?) ON CONFLICT(guild_id) DO NOTHING""",
+                """INSERT INTO guild_config (guild_id, created_at, updated_at)
+                VALUES (?,?,?) ON CONFLICT(guild_id) DO NOTHING""",
                 (guild_id, now, now),
             )
             await self.conn.execute(
-                """UPDATE guild_config SET last_bump_at=?, next_bump_at=?, last_bumper_id=?, updated_at=? WHERE guild_id=?""",
+                """UPDATE guild_config SET last_bump_at=?, next_bump_at=?,
+                last_bumper_id=?, updated_at=? WHERE guild_id=?""",
                 (stamp, next_at, user_id, now, guild_id),
             )
-            await self.conn.execute("UPDATE reminders SET status='cancelled' WHERE guild_id=? AND status='pending'", (guild_id,))
             await self.conn.execute(
-                """INSERT INTO reminders (guild_id,bump_id,scheduled_at,status,created_at) VALUES (?,?,?,'pending',?)""",
+                "UPDATE reminders SET status='cancelled' WHERE guild_id=? AND status IN ('pending','sending')",
+                (guild_id,),
+            )
+            await self.conn.execute(
+                """INSERT INTO reminders
+                (guild_id,bump_id,scheduled_at,status,created_at)
+                VALUES (?,?,?,'pending',?)""",
                 (guild_id, bump_id, next_at, now),
             )
             await self.conn.commit()
@@ -143,46 +188,86 @@ class Database:
             await self.conn.rollback()
             raise
 
-    async def due_reminders(self, now: datetime) -> list[dict[str, Any]]:
+    async def claim_due_reminders(self, now: datetime) -> list[dict[str, Any]]:
+        """Marca lembretes como sending antes de chamar o Discord, evitando
+        que duas iterações do scheduler processem a mesma linha."""
         assert self.conn
-        cursor = await self.conn.execute(
-            """SELECT r.*, g.channel_id, g.role_id, g.enabled, g.reminder_enabled, g.reminder_message, g.last_bump_at, g.interval_minutes
-            FROM reminders r JOIN guild_config g ON g.guild_id=r.guild_id
-            WHERE r.status='pending' AND r.scheduled_at<=? ORDER BY r.scheduled_at ASC LIMIT 100""",
-            (utc_iso(now),),
-        )
-        return [dict(row) for row in await cursor.fetchall()]
+        await self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            cursor = await self.conn.execute(
+                """SELECT r.*, g.channel_id, g.role_id, g.enabled,
+                g.reminder_enabled, g.reminder_message
+                FROM reminders r JOIN guild_config g ON g.guild_id=r.guild_id
+                WHERE r.status='pending' AND r.scheduled_at<=?
+                AND g.enabled=1 AND g.reminder_enabled=1 AND g.channel_id IS NOT NULL
+                ORDER BY r.scheduled_at ASC LIMIT 100""",
+                (utc_iso(now),),
+            )
+            rows = [dict(row) for row in await cursor.fetchall()]
+            if rows:
+                ids = [row["id"] for row in rows]
+                placeholders = ",".join("?" for _ in ids)
+                await self.conn.execute(
+                    f"UPDATE reminders SET status='sending' WHERE id IN ({placeholders})",
+                    ids,
+                )
+            await self.conn.commit()
+            return rows
+        except Exception:
+            await self.conn.rollback()
+            raise
 
     async def mark_reminder_sent(self, reminder_id: int) -> None:
         assert self.conn
-        await self.conn.execute("UPDATE reminders SET status='sent', sent_at=?, attempts=attempts+1 WHERE id=?", (utc_iso(), reminder_id))
+        await self.conn.execute(
+            """UPDATE reminders SET status='sent', sent_at=?, attempts=attempts+1,
+            last_error=NULL WHERE id=? AND status='sending'""",
+            (utc_iso(), reminder_id),
+        )
         await self.conn.commit()
 
     async def mark_reminder_failed(self, reminder_id: int, error: str) -> None:
         assert self.conn
-        await self.conn.execute(
-            """UPDATE reminders SET attempts=attempts+1, last_error=?, status=CASE WHEN attempts >= 4 THEN 'failed' ELSE 'pending' END WHERE id=?""",
-            (error[:500], reminder_id),
+        cursor = await self.conn.execute(
+            "SELECT attempts FROM reminders WHERE id=?", (reminder_id,)
         )
+        row = await cursor.fetchone()
+        if row is None:
+            return
+        attempts = row["attempts"] + 1
+        if attempts >= 5:
+            await self.conn.execute(
+                """UPDATE reminders SET attempts=?, last_error=?, status='failed'
+                WHERE id=?""",
+                (attempts, error[:500], reminder_id),
+            )
+        else:
+            retry_at = utc_iso(datetime.now(timezone.utc) + timedelta(seconds=min(60 * (2 ** attempts), 3600)))
+            await self.conn.execute(
+                """UPDATE reminders SET attempts=?, last_error=?, status='pending',
+                scheduled_at=? WHERE id=?""",
+                (attempts, error[:500], retry_at, reminder_id),
+            )
         await self.conn.commit()
 
     async def disable_guild(self, guild_id: int) -> None:
         assert self.conn
-        await self.conn.execute("UPDATE guild_config SET enabled=0, updated_at=? WHERE guild_id=?", (utc_iso(), guild_id))
-        await self.conn.execute("UPDATE reminders SET status='cancelled' WHERE guild_id=? AND status='pending'", (guild_id,))
+        await self.conn.execute(
+            "UPDATE guild_config SET enabled=0, updated_at=? WHERE guild_id=?",
+            (utc_iso(), guild_id),
+        )
+        await self.conn.execute(
+            "UPDATE reminders SET status='cancelled' WHERE guild_id=? AND status IN ('pending','sending')",
+            (guild_id,),
+        )
         await self.conn.commit()
-
-    async def bump_stats(self, guild_id: int) -> tuple[int, dict[str, Any] | None]:
-        assert self.conn
-        cursor = await self.conn.execute("SELECT COUNT(*) AS total FROM bumps WHERE guild_id=?", (guild_id,))
-        total = (await cursor.fetchone())["total"]
-        cursor = await self.conn.execute("SELECT user_id, COUNT(*) AS total FROM bumps WHERE guild_id=? AND user_id IS NOT NULL GROUP BY user_id ORDER BY total DESC LIMIT 1", (guild_id,))
-        row = await cursor.fetchone()
-        return total, dict(row) if row else None
 
     async def recent_bumps(self, guild_id: int, limit: int = 10) -> list[dict[str, Any]]:
         assert self.conn
-        cursor = await self.conn.execute("SELECT * FROM bumps WHERE guild_id=? ORDER BY confirmed_at DESC LIMIT ?", (guild_id, limit))
+        cursor = await self.conn.execute(
+            "SELECT * FROM bumps WHERE guild_id=? ORDER BY confirmed_at DESC LIMIT ?",
+            (guild_id, limit),
+        )
         return [dict(row) for row in await cursor.fetchall()]
 
     async def close(self) -> None:
