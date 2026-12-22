@@ -28,6 +28,50 @@ class BumpCommands(commands.Cog):
             text = "Ainda não há bump confirmado registrado."
         await interaction.response.send_message(text, ephemeral=True)
 
+    @app_commands.command(name="bumpon", description="Ativa o acompanhamento e informa quando será o próximo lembrete")
+    async def bumpon(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message(
+                "Use este comando dentro de um servidor.", ephemeral=True
+            )
+            return
+
+        await self.bot.db.ensure_guild(interaction.guild_id)
+        cfg = await self.bot.db.get_guild_config(interaction.guild_id)
+        if not cfg or not cfg["enabled"] or not cfg["reminder_enabled"]:
+            await interaction.response.send_message(
+                "Os lembretes estão pausados no momento. :c", ephemeral=True
+            )
+            return
+
+        next_at = cfg["next_bump_at"]
+        if not next_at:
+            await interaction.response.send_message(
+                "Tá, tô de olho aqui agora :3 Assim que um bump for confirmado, começo a acompanhar o próximo lembrete!",
+                ephemeral=False,
+            )
+            return
+
+        from datetime import datetime, timezone
+        parsed = datetime.fromisoformat(next_at)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        seconds_left = max(0, int((parsed - datetime.now(timezone.utc)).total_seconds()))
+        hours, remainder = divmod(seconds_left, 3600)
+        minutes = remainder // 60
+        if hours and minutes:
+            remaining = f"**{hours}h {minutes}min**"
+        elif hours:
+            remaining = f"**{hours}h**"
+        else:
+            remaining = f"**{minutes}min**"
+
+        timestamp = int(parsed.timestamp())
+        await interaction.response.send_message(
+            f"Tá, tô de olho aqui agora :3 O próximo lembrete é em {remaining} (<t:{timestamp}:R>)!",
+            ephemeral=False,
+        )
+
     @bump.command(name="historico", description="Mostra os últimos bumps confirmados")
     async def historico(self, interaction: discord.Interaction):
         if not interaction.guild:
