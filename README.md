@@ -63,6 +63,7 @@ O bot não executa o comando de bump e não tenta contornar o cooldown do DISBOA
 - `/config agradecimento`: ativa ou desativa a mensagem de agradecimento após confirmação.
 - `/config status`: mostra a configuração.
 - `/bump status`: mostra o próximo lembrete.
+- `/bumpon`: publica no canal uma mensagem dizendo que o bot está acompanhando e informa o tempo restante até o próximo lembrete.
 - `/bump historico`: mostra os últimos eventos.
 - `/ajuda`: mostra ajuda.
 
