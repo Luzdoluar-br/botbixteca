@@ -93,7 +93,7 @@ class BumpCommands(commands.Cog):
                 member = interaction.guild.get_member(row["user_id"])
                 display = member.mention if member else f"<@{row['user_id']}>"
                 lines.append(f"{medals[index]} {display} — **{row['total']}**")
-            ranking = "\\n".join(lines)
+            ranking = "\n".join(lines)
         else:
             ranking = "Ainda não há bumps contabilizados."
 
