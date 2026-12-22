@@ -56,20 +56,35 @@ class BumpCommands(commands.Cog):
             color=discord.Color.from_rgb(112, 190, 235),
         )
 
-        last_at = cfg.get("last_bump_at") if cfg else None
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+
+        last_rows = await self.bot.db.recent_bumps(guild_id, 1)
+        last_bump = last_rows[0] if last_rows else None
         next_at = cfg.get("next_bump_at") if cfg else None
-        if last_at:
-            from datetime import datetime, timezone
-            last_dt = datetime.fromisoformat(last_at)
+
+        if last_bump:
+            last_dt = datetime.fromisoformat(last_bump["confirmed_at"])
             if last_dt.tzinfo is None:
                 last_dt = last_dt.replace(tzinfo=timezone.utc)
+            last_ts = int(last_dt.timestamp())
+            if last_bump["user_id"]:
+                who = f"Por <@{last_bump['user_id']}>"
+            else:
+                who = "Autor não identificado"
+            local_time = last_dt.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%H:%M")
+            last_value = f"{who} • **Hoje às {local_time}**\\n<t:{last_ts}:R>"
             embed.add_field(
                 name="⏱️ Último bump",
-                value=f"<t:{int(last_dt.timestamp())}:R>",
+                value=last_value,
                 inline=True,
             )
         else:
-            embed.add_field(name="⏱️ Último bump", value="Ainda não registrado", inline=True)
+            embed.add_field(
+                name="⏱️ Último bump",
+                value="Ainda não registrado",
+                inline=True,
+            )
 
         if next_at:
             from datetime import datetime, timezone
