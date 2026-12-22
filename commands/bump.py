@@ -70,7 +70,7 @@ class BumpCommands(commands.Cog):
                 who = f"Por <@{last_bump['user_id']}>"
             else:
                 who = "Autor não identificado"
-            last_value = f"{who}\\n<t:{last_ts}:f> (<t:{last_ts}:R>)"
+            last_value = f"{who}\n<t:{last_ts}:f> (<t:{last_ts}:R>)"
             embed.add_field(
                 name="⏱️ Último bump",
                 value=last_value,
