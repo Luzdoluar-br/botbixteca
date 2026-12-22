@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import datetime, timezone
+
+from config import settings
 
 import discord
 from discord import app_commands
@@ -31,6 +34,75 @@ class BumpCommands(commands.Cog):
             text = "Ainda não há bump confirmado registrado."
         await interaction.response.send_message(text, ephemeral=True)
 
+
+    @bump.command(name="recuperar", description="Recupera o bump realizado às 13h37 em 22/12/2026")
+    @app_commands.default_permissions(manage_guild=True)
+    async def recuperar(self, interaction: discord.Interaction):
+        if not interaction.guild or interaction.guild_id != settings.target_guild_id:
+            await interaction.response.send_message(
+                "Este comando só pode ser usado no servidor configurado.", ephemeral=True
+            )
+            return
+        if interaction.user.id != 1532908192269602958:
+            await interaction.response.send_message(
+                "Você não está autorizado a executar esta recuperação.", ephemeral=True
+            )
+            return
+
+        channel = interaction.guild.get_channel(settings.reminder_channel_id)
+        if channel is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            await interaction.response.send_message(
+                "Não encontrei o canal configurado para publicar o aviso.", ephemeral=True
+            )
+            return
+
+        confirmed_at = datetime.fromisoformat("2026-12-22T13:37:00-03:00")
+        await interaction.response.defer(ephemeral=True)
+        cfg = await self.bot.db.get_guild_config(interaction.guild_id)
+        interval = int((cfg or {}).get("interval_minutes") or settings.default_interval_minutes)
+        inserted, _ = await self.bot.db.recover_bump(
+            guild_id=interaction.guild_id,
+            channel_id=settings.bump_channel_id,
+            user_id=1532908192269602958,
+            confirmed_at=confirmed_at,
+            interval_minutes=interval,
+        )
+        if not inserted:
+            await interaction.followup.send(
+                "Esse bump já consta no banco de dados; não fiz um segundo registro.",
+                ephemeral=True,
+            )
+            return
+
+        next_at = int((confirmed_at.timestamp()) + interval * 60)
+        notice = discord.Embed(
+            title="⚠️ Registro de bump recuperado",
+            description=(
+                "O bump foi realizado por <@1532908192269602958> em "
+                f"<t:{int(confirmed_at.timestamp())}:t> de 22/12/2026, mas o registro "
+                "automático sofreu atraso devido a uma falha na integração/API. "
+                "O horário foi recuperado manualmente."
+            ),
+            color=discord.Color.orange(),
+        )
+        notice.add_field(name="Próximo bump previsto", value=f"<t:{next_at}:F> (<t:{next_at}:R>)")
+        try:
+            await channel.send(
+                embed=notice,
+                allowed_mentions=discord.AllowedMentions(users=False, roles=False, everyone=False),
+            )
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "O bump foi registrado no banco, mas não consegui publicar o aviso. "
+                "Verifique as permissões do bot no canal.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.followup.send(
+            "Registro recuperado e aviso público enviado. O painel /bump já consultará o horário corrigido.",
+            ephemeral=True,
+        )
 
     @app_commands.command(name="bump", description="Mostra o painel de bumps do servidor")
     async def bump_panel(self, interaction: discord.Interaction):
@@ -176,7 +248,7 @@ class BumpCommands(commands.Cog):
         for row in rows:
             from datetime import datetime
             ts = int(datetime.fromisoformat(row["confirmed_at"]).timestamp())
-            lines.append(f"• <t:{ts}:f> — {'registro manual' if row['source'] == 'manual' else 'DISBOARD'}")
+            lines.append(f"• <t:{ts}:f> — {'registro recuperado' if row['source'] == 'manual_recovery' else ('registro manual' if row['source'] == 'manual' else 'DISBOARD')}")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
 
