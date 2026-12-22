@@ -30,7 +30,7 @@ class Settings:
     target_guild_id: int = _int_env("TARGET_GUILD_ID", 1574602193124724876)
     bump_channel_id: int = _int_env("BUMP_CHANNEL_ID", 1584770135150039181)
     reminder_channel_id: int = _int_env("REMINDER_CHANNEL_ID", _int_env("BUMP_CHANNEL_ID", 1584770135150039181))
-    reminder_role_id: int | None = _int_env("REMINDER_ROLE_ID", 0) or None
+    reminder_role_id: int | None = _int_env("REMINDER_ROLE_ID", 1584947700158304267) or None
     disboard_bot_id: int = 302050872383242240
 
 
